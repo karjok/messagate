@@ -6,7 +6,7 @@
 
 | Feature | Messagate | Standard FOSS SMS (Fossify / QKSMS) | Notification Filters (Buzzkill) | Proprietary Apps (Google Messages / Truecaller) |
 | :--- | :---: | :---: | :---: | :---: |
-| **Silent Pre-Storage Drop** *(Never touches system SMS DB)* | ✅ | ❌ *(Stored in DB)* | ❌ *(Dismisses alerts only)* | ❌ *(Stored in DB)* |
+| **Silent Pre-Storage Drop** *(Never touches system SMS DB when default SMS app)* | ✅ | ❌ *(Stored in DB)* | ❌ *(Dismisses alerts only)* | ❌ *(Stored in DB)* |
 | **100% Offline (No Internet Permission)** | ✅ | ✅ | ✅ | ❌ *(Requires network/cloud)* |
 | **Auto 30-Day Spam Purge** | ✅ | ❌ *(Manual cleanup)* | ❌ | ❌ |
 | **1-Tap OTP Copy & Auto-Dismiss** | ✅ | ❌ | ⚠️ *(Requires custom rules)* | ⚠️ *(Varies by OEM)* |
@@ -29,10 +29,11 @@ Messagate works differently:
 
 ## ✨ Feature Details
 
-### 🎯 Custom Keyword Rules
-- Add any words, sender IDs, or phrases to your blocklist from Settings.
+### 🎯 Custom Detection Rules
+- Add any pattern, sender ID, or phrase from **Settings → Detection Rules** or the **Quick Block** box.
+- Match on the body, the sender, or both, using CONTAINS, WORD, PREFIX, SUFFIX, EXACT, or REGEX.
 - Works across all languages and Unicode scripts.
-- Editing your rules re-evaluates your existing inbox instantly.
+- Editing your rules re-evaluates your existing inbox with a short debounce.
 
 ### 🛡️ Anti-Evasion Defense
 Spammers often try to bypass keyword filters by inserting invisible zero-width spaces or formatting characters between letters (e.g., `"l​o​a​n"`). Messagate automatically strips these hidden characters before matching, preventing filter evasion.
@@ -60,6 +61,7 @@ Blocked spam kept inside Messagate is automatically purged after 30 days, keepin
 
 ## 💬 Note on Sending SMS & RCS
 
-Messagate is built strictly for reading and filtering incoming messages, not composing new ones:
+Messagate is built for reading and filtering incoming messages, not for composing new ones:
 - **No Outbound SMS / RCS**: Messagate does not send text messages.
-- **Switching Back**: When you need to send a message, open Messagate's **Settings** and tap **"Switch Default App"** to return to Google Messages. All your clean messages are already there.
+- **Setting the Default App**: On first launch Messagate requests the default-SMS role; if it is not the default, the activation screen shows **SET AS DEFAULT SMS APP**.
+- **Switching Back**: To return to Google Messages, open Android **Settings → Apps → Default apps → SMS app** and choose Google Messages. All your clean messages are already there.

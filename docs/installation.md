@@ -36,12 +36,15 @@ Requirements:
 git clone https://github.com/karjok/messagate.git
 cd messagate
 
-# Build signed release APK
+# Build a release APK. It is signed only when KEYSTORE_PASSWORD,
+# KEY_PASSWORD and a keystore are available; otherwise the build is unsigned.
 ./gradlew assembleRelease
 
 # Or install directly to a connected test device
 ./gradlew installDebug
 ```
+
+See [Build From Source](../README.md#build-from-source) for the keystore variables and release-signing details.
 
 ---
 
@@ -62,6 +65,8 @@ If the SMS permission toggle is greyed out in App Info:
 - Open phone **Settings** → **Apps** → **Messagate** → Tap **`⋮`** (top right) → Tap **Allow restricted settings** → Verify with fingerprint/PIN.
 
 ### 4. Set as Default SMS App
-When Messagate launches, it automatically prompts:
-- *"Set Messagate as your default SMS app?"* → Select **Messagate** → Tap **Set as default**.  
-  This grants SMS interception access and loads your existing inbox.
+On first launch, Messagate requests the default-SMS role:
+- When the system prompt appears, select **Messagate** → tap **Set as default**.
+- If the prompt is dismissed, open the activation screen and tap **SET AS DEFAULT SMS APP**.
+
+This grants SMS interception access and loads your existing inbox.

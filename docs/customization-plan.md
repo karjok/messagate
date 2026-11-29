@@ -1,6 +1,9 @@
-# Heimdall — Full Customization Plan (Detection & Organization)
+# Messagate — Full Customization Plan (Detection & Organization)
 
-Status: design proposal · branch `feat/advance-features` · based on v1.0.6 (versionCode 7)
+Status: design proposal · Phases 0–1 and 3 implemented · based on v1.1.0 (versionCode 8)
+
+> Line references in this document were taken from the original v1.0.6 tree and may have
+> drifted; the implementation-status block below reflects the current v1.1.0 code.
 
 > **Implementation status:** Phase 0 + Phase 1 are implemented (ordered rule engine with
 > CONTAINS/WORD/PREFIX/SUFFIX/EXACT/REGEX, BODY/SENDER/BOTH, BLOCK/ALLOW/TAG/MUTE,
@@ -21,33 +24,35 @@ Status: design proposal · branch `feat/advance-features` · based on v1.0.6 (ve
 Telephony (SMS_DELIVER when default SMS app, else SMS_RECEIVED)
         │
         ▼
-SmsReceiver.onReceive()                        app/receiver/SmsReceiver.kt:20
-  ├─ drop duplicate SMS_RECEIVED if default    :30
-  ├─ read master switch                        :36
-  ├─ concatenate multipart body                :42-46
-  ├─ normalize body                            :47
-  │    fullBody.replace(Regex("[\\p{Cf}\\u200B-\\u200D\\uFEFF]"), "").lowercase()
+SmsReceiver.onReceive()                        app/receiver/SmsReceiver.kt:22
+  ├─ drop duplicate SMS_RECEIVED if default    :32-35
+  ├─ read master switch                        :37-38
+  ├─ concatenate multipart body                :40-48
+  ├─ normalize body via TextNormalizer         :44
+  │    strip \p{Cf}/zero-width, locale-safe lowercase, 4 KB cap
   │
   ├─ MASTER OFF → (if default) write to Telephony provider,
-  │                log as clean, show notification, return        :53-84
+  │                log as clean, show notification, return        :53-85
   │
-  ├─ SPAM FILTER ON ?                                            :86-101
-  │    for (kw in userKeywords)
-  │        if (normalizedBody.contains(kw)) → isSpam, matchedKeyword
-  │    (first match wins, order = SharedPreferences StringSet order, nondeterministic)
+  ├─ SPAM FILTER ON ?                                            :87-94
+  │    DetectionService.detect(sender, fullBody)
+  │      → RuleEngine.evaluateCompiled(compiledRules, ...)
+  │        1) ALLOW pass: first match → clean (whitelist wins)
+  │        2) ordered pass: BLOCK / ALLOW / TAG / MUTE, stop-after-match
+  │    (deterministic, priority-ordered)
   │
-  ├─ if isSpam → incrementBlockedCount()                         :103-105
+  ├─ if isSpam → incrementBlockedCount()                         :100-102
   │
-  ├─ CategoryHelper.detectCategory(sender, body, isSpam)         :108
+  ├─ CategoryHelper.detectCategory(sender, body, isSpam, tag)    :104-110
   │    hardcoded priority: SPAM → DELIVERY → OTP → TRAVEL → CARD → BANK → CHAT
   │
-  ├─ prefsManager.addInspectedMessage(InspectedMessage(...))     :115-124
+  ├─ prefsManager.addInspectedMessage(InspectedMessage(...))     :112-123
   │    in-memory list + async full-JSON rewrite to SharedPreferences
   │
   └─ isDefault?
-       ├─ spam   → silent drop (never written to system SMS DB)  :128-133
+       ├─ spam   → silent drop (never written to system SMS DB)  :126-133
        └─ clean  → write to Telephony provider + notification    :134-147
-     not default → companion notification with spam/clean state  :148-158
+     not default → companion notification with spam/clean state  :149-161
 ```
 
 ### 1.2 Notification / OTP path
@@ -83,28 +88,32 @@ PreferencesManager                                data/PreferencesManager.kt:23
 ### 1.4 UI flow
 
 ```
-MainActivity → HeimdallApp                         MainActivity.kt:188
-  ├─ onboarding: force default-SMS role + POST_NOTIFICATIONS          :256-271
-  ├─ one-time import of system inbox (up to 10 000)                   :283-300
-  ├─ InboxScreen                                                      :525
-  │    ├─ filter = hide spam (unless toggle) + unread + text search    :572-582
-  │    ├─ groupContiguousMessages() stacks consecutive same-sender     :123-144
+MainActivity → MessagateApp                        MainActivity.kt:280
+  ├─ onboarding: force default-SMS role + POST_NOTIFICATIONS          :348-362
+  ├─ one-time import of system inbox (up to 10 000)                   :374-392
+  ├─ InboxScreen                                                      :715
+  │    ├─ filter = hide spam (unless toggle) + unread + text search    :763-771
+  │    ├─ groupContiguousMessages() stacks consecutive same-sender     :214-235
   │    ├─ LazyColumn, 25/page "SHOW MORE"                              :1002-1125
   │    └─ long-press → selection mode → DELETE (n) → confirm dialog    :549-551, 811-859, 605-689
-  ├─ MessageDetailModal (category label, OTP copy, delete)             :1464
-  └─ SettingsScreen                                                    :1691
+  ├─ MessageDetailModal (category label, OTP copy, delete)             :1670
+  └─ SettingsScreen                                                    :2046
        ├─ ACTIVE master switch
-       ├─ ADVANCED → SPAM FILTER toggle
-       ├─ SPAM RULES → add/remove literal keywords
+       ├─ ADVANCED → SPAM FILTER toggle + DETECTION RULES editor
+       ├─ QUICK BLOCK → TEXT/REGEX chips
        ├─ FEED PREFERENCES → show spam in feed
+       ├─ BACKUP → export/import JSON
        └─ PURGE ALL SPAM
 ```
 
-There is **no category filter, no category editor, no rule editor beyond a text field** — categories are display-only metadata.
+There is **no category filter, no category editor, and no saved views** — categories are display-only metadata. The detection-rule editor is implemented in `RulesScreen.kt`.
 
 ---
 
 ## 2. Hardcoded inventory (what blocks customization)
+
+> **Baseline note:** This inventory describes the pre-engine v1.0.6 baseline. Rows #4–#5
+> (rule matching and actions) are now implemented; the remaining items are still open.
 
 | # | Location | Hardcoded today | Impact |
 |---|---|---|---|
@@ -122,7 +131,7 @@ There is **no category filter, no category editor, no rule editor beyond a text 
 | 12 | `MainActivity.kt:553-582` | Inbox filters: spam on/off, unread, text only | No category/sender/rule filters, no saved views |
 | 13 | `MainActivity.kt:549-551` etc. | Selection only via long-press; group-level by default; no select-all | Multi-select is undiscoverable and limited (see §5) |
 
-Also duplicated classification entry points that must be unified: `SmsReceiver`, `SmsRoleHelper.readExistingInboxMessages`, `PreferencesManager.reevaluateMessagesWithKeywords`, `CategoryHelper` consumers in UI.
+Classification entry points are now unified through `DetectionService`: `SmsReceiver`, `SmsRoleHelper.readExistingInboxMessages`, `PreferencesManager.reevaluateMessages`, and the UI all resolve rules through the same engine.
 
 ---
 
@@ -210,7 +219,7 @@ INPUT: sender, rawBody
 6. persist InspectedMessage(isSpam, matchedRuleId, matchedRuleName, matchedText, categoryId)
 ```
 
-Rules are **ordered**, that is the whole trick: it replaces the hardcoded if-chain with user-owned precedence. UI shows drag handles and "first match wins" copy.
+Rules are **ordered**, that is the whole trick: it replaces the hardcoded if-chain with user-owned precedence. The UI exposes move up/down controls and explains that the first BLOCK wins, while TAG/MUTE continue unless stop-after-match is enabled.
 
 Backward compatibility: on first launch of v2, convert each existing keyword into:
 
@@ -339,7 +348,7 @@ Estimates assume one developer familiar with the code; each phase ends with a sh
 
 * Select button, checkboxes, tri-state group select, select-all-filtered, clear.
 * Bulk delete/read/category/allow-sender; grouped confirmation; optional undo.
-* **Acceptance:** filter by category + search → select all → delete only those; clean messages removed from system DB, spam just from Heimdall log.
+* **Acceptance:** filter by category + search → select all → delete only those; clean messages removed from system DB, spam just from the Messagate log.
 
 ### Phase 5 — Storage & performance (0.5–1 day, optional but recommended)
 
